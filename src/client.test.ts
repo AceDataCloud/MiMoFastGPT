@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { complete, mimoModels } from './client.js';
+import { complete, mimoModels, type TextInput } from './client.js';
 
 const input = { model: mimoModels[0], prompt: 'Summarize these meeting notes.', confirmed: true };
 const requestedModel = input.model;
@@ -101,4 +101,24 @@ test('does not retry after an ambiguous transport failure', async () => {
     'Check the original application request'
   );
   expect(mock).toHaveBeenCalledTimes(1);
+});
+
+test('enforces the supported models before dispatch', async () => {
+  const mock = vi.fn();
+  vi.stubGlobal('fetch', mock);
+  const unsupported = 'unknown-model' as TextInput['model'];
+  await expect(complete({ ...input, model: unsupported }, 'fixture-key')).rejects.toThrow(
+    'Select MiMo 2.6 Pro or MiMo 2.6 Flash'
+  );
+  expect(mock).not.toHaveBeenCalled();
+});
+
+test('uses the public Pro default when the host omits the model', async () => {
+  const mock = vi.fn().mockResolvedValue(Response.json(terminal));
+  vi.stubGlobal('fetch', mock);
+  await expect(
+    complete({ prompt: input.prompt, confirmed: true }, 'fixture-key')
+  ).resolves.toMatchObject({ requestedModel: mimoModels[0], reportedModel: mimoModels[0] });
+  expect(mock).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(mock.mock.calls[0]![1].body).model).toBe(mimoModels[0]);
 });
