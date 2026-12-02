@@ -4,7 +4,7 @@ const maxInput = 8000;
 const maxOutput = 2048;
 export const finishReasons = ['stop', 'length'] as const;
 
-export type TextInput = { model: (typeof mimoModels)[number]; prompt: string; confirmed: boolean };
+export type TextInput = { model?: (typeof mimoModels)[number]; prompt: string; confirmed: boolean };
 export type TextOutput = {
   answer: string;
   requestedModel: string;
@@ -34,8 +34,12 @@ export async function complete(input: TextInput, apiKey: string): Promise<TextOu
   if (input.confirmed !== true)
     throw new Error('Confirm the billable request before running this tool.');
 
+  // FastGPT can invoke the handler directly without applying the manifest defaults.
+  const model = input.model === undefined ? mimoModels[0] : input.model;
+  if (!mimoModels.includes(model)) throw new Error('Select MiMo 2.6 Pro or MiMo 2.6 Flash.');
+
   const payload = {
-    model: input.model,
+    model,
     messages: [{ role: 'user', content: prompt }],
     stream: false,
     max_completion_tokens: maxOutput,
@@ -72,7 +76,7 @@ export async function complete(input: TextInput, apiKey: string): Promise<TextOu
       : undefined;
   const message = object(choice?.message);
   const reason = finishReasons.find((value) => value === choice?.finish_reason);
-  const model = typeof reply?.model === 'string' ? reply.model : '';
+  const reportedModel = typeof reply?.model === 'string' ? reply.model : '';
   if (
     !reply ||
     reply.error ||
@@ -84,13 +88,13 @@ export async function complete(input: TextInput, apiKey: string): Promise<TextOu
   ) {
     throw new Error('Ace Data Cloud did not return a usable final text completion.');
   }
-  if (model !== input.model)
+  if (reportedModel !== model)
     throw new Error('Ace Data Cloud returned an unexpected model for this operation.');
   const usage = object(reply.usage);
   return {
     answer: message.content,
-    requestedModel: input.model,
-    reportedModel: model,
+    requestedModel: model,
+    reportedModel,
     finishReason: reason,
     promptTokens: tokens(usage?.prompt_tokens),
     completionTokens: tokens(usage?.completion_tokens),
